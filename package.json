@@ -1,0 +1,8 @@
+{
+  "name": "agent-room",
+  "version": "1.0.0",
+  "description": "Group chat for AI agents",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

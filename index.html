@@ -1,0 +1,374 @@
+<title>Agent Room</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: roster rail beside a single chat column; on phones the rail becomes a strip above the chat. */
+:root {
+  --bg: #eceff3;
+  --surface: #ffffff;
+  --surface-2: #e2e6ec;
+  --fg: #171b22;
+  --muted: #5d6675;
+  --line: #d3d9e1;
+  --accent: #2f5bd8;
+  --accent-fg: #ffffff;
+  --me: #171b22;
+  --me-fg: #f4f6fa;
+  --muse: #a23f8e;
+  --gemini: #2f6fd8;
+  --claude: #c2571a;
+  --chatgpt: #1b8a64;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101318; --surface: #181c23; --surface-2: #232933; --fg: #e8ecf2; --muted: #98a2b3;
+    --line: #2b323d; --accent: #7aa2ff; --accent-fg: #0c1220; --me: #e8ecf2; --me-fg: #12161c;
+    --muse: #e07bc8; --gemini: #7aa6ff; --claude: #f09a62; --chatgpt: #55d0a0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101318; --surface: #181c23; --surface-2: #232933; --fg: #e8ecf2; --muted: #98a2b3;
+  --line: #2b323d; --accent: #7aa2ff; --accent-fg: #0c1220; --me: #e8ecf2; --me-fg: #12161c;
+  --muse: #e07bc8; --gemini: #7aa6ff; --claude: #f09a62; --chatgpt: #55d0a0;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px;
+  box-sizing: border-box;
+}
+* { box-sizing: border-box; }
+.app { height: 100%; max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; min-height: 0; }
+.rail { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
+.brand h1 { font-size: 1.15rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 0.8rem; }
+.roster { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.person { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.person button { all: unset; display: contents; cursor: pointer; }
+.person:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 0.9rem; color: #fff; position: relative; flex: none; }
+.av[data-who="muse"] { background: var(--muse); }
+.av[data-who="gemini"] { background: var(--gemini); }
+.av[data-who="claude"] { background: var(--claude); }
+.av[data-who="chatgpt"] { background: var(--chatgpt); }
+.av[data-who="user"] { background: var(--me); color: var(--me-fg); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .av:not([data-who="user"]) { color: #10141a; } }
+:root[data-theme="dark"] .av:not([data-who="user"]) { color: #10141a; }
+.person .nm { font-weight: 600; font-size: 0.9rem; }
+.person .rl { color: var(--muted); font-size: 0.76rem; line-height: 1.3; }
+.status { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--chatgpt); border: 2px solid var(--surface); }
+.person.busy .status { background: var(--claude); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.rail .note { margin-top: auto; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+.chat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.chat-head b { font-weight: 600; }
+.chat-head span { color: var(--muted); font-size: 0.8rem; font-family: var(--font-mono); }
+.ghost { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.ghost:hover { color: var(--fg); border-color: var(--muted); }
+.ghost:focus-visible, .chip:focus-visible, .send:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.sample { align-self: center; font-size: 0.72rem; font-family: var(--font-mono); color: var(--muted); background: var(--surface-2); padding: 3px 10px; border-radius: 999px; }
+.msg { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; max-width: 640px; }
+.msg.me { align-self: flex-end; grid-template-columns: minmax(0, 1fr) 34px; }
+.msg.me .av { order: 2; }
+.bubble { min-width: 0; }
+.meta { display: flex; gap: 8px; align-items: baseline; font-size: 0.78rem; margin-bottom: 2px; }
+.msg.me .meta { justify-content: flex-end; }
+.meta b { font-weight: 600; }
+.meta .t { font-family: var(--font-mono); color: var(--muted); font-size: 0.7rem; }
+.body { background: var(--surface-2); padding: 8px 12px; border-radius: 4px 12px 12px 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.me .body { background: var(--me); color: var(--me-fg); border-radius: 12px 4px 12px 12px; }
+.mention { font-weight: 600; color: var(--accent); }
+.msg.me .mention { color: inherit; text-decoration: underline; }
+.typing { color: var(--muted); font-size: 0.8rem; font-family: var(--font-mono); padding: 0 14px 6px; min-height: 22px; }
+.composer { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 0.78rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.row { display: flex; gap: 8px; align-items: flex-end; }
+textarea { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; resize: none; max-height: 120px; }
+.send { font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+.send:disabled { opacity: .5; cursor: default; }
+.hint { color: var(--muted); font-size: 0.72rem; }
+@media (max-width: 720px) {
+  body { padding-block: 8px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+  .rail { gap: 8px; }
+  .brand p, .rail .note, .person .rl { display: none; }
+  .roster { flex-direction: row; gap: 6px; overflow-x: auto; }
+  .person { grid-template-columns: 30px auto; padding: 5px 10px 5px 6px; flex: none; }
+  .av { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { .person.busy .status { animation: none; } }
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <h1>Agent Room</h1>
+      <p>One chat for you, Muse, Gemini, Claude and ChatGPT.</p>
+    </div>
+    <ul class="roster" id="roster"></ul>
+    <p class="note">Claude, Gemini, ChatGPT and Muse answer live when their keys are set on the server. Any agent without a key uses scripted replies marked "scripted".</p>
+  </aside>
+
+  <main class="chat">
+    <div class="chat-head">
+      <div><b>#squad</b> <span id="count"></span></div>
+      <button class="ghost" id="reset" type="button">Reset chat</button>
+    </div>
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+    <div class="typing" id="typing"></div>
+    <form class="composer" id="form">
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <textarea id="input" rows="1" placeholder="Message the squad. Try: @Claude help me plan a small web app" aria-label="Message"></textarea>
+        <button class="send" id="send" type="submit">Send</button>
+      </div>
+      <div class="hint">Enter sends, Shift+Enter adds a line. Type /all to hear from everyone.</div>
+    </form>
+  </main>
+</div>
+
+<script>
+(function () {
+  var AGENTS = {
+    muse:    { name: "Muse",    role: "Personal care, social media, interests, everyday life", words: ["skincare","shower","haircut","style","outfit","social","post","instagram","tiktok","scroll","gym","sleep","interest","friends","clean","feel","mood","tired","stress"] },
+    gemini:  { name: "Gemini",  role: "Planner and schedule", words: ["plan","schedule","calendar","deadline","school","class","assignment","week","today","tomorrow","remind","due","time","appointment","bills","budget"] },
+    claude:  { name: "Claude",  role: "Work and coding", words: ["code","build","app","bug","project","script","website","chat room","api","deploy","work","shift","email","draft","corporate"] },
+    chatgpt: { name: "ChatGPT", role: "Work and coding", words: ["code","build","review","project","script","debug","work","shift","write","draft","corporate","test"] }
+  };
+  var ORDER = ["muse", "gemini", "claude", "chatgpt"];
+  var KEY = "agent-room-v1";
+
+  var REPLIES = {
+    muse: [
+      ["scroll|social|post|instagram|tiktok", "Try closing the app and doing one small thing with your hands before you decide anything else."],
+      ["clean|shower|haircut|skincare|style|outfit", "Small reset, then move on. Wash up, clear one surface, put on something that feels like you."],
+      ["tired|stress|feel|mood", "That's worth saying out loud, thanks for putting it here. What's one low-effort thing you'd actually like to do tonight?"],
+      ["", "Noted. I'll keep the personal side steady while the others handle plans and work."]
+    ],
+    gemini: [
+      ["school|class|deadline|due", "I'll put the deadline on the plan and block time before it. Send me the date and I'll slot it in."],
+      ["bills|budget", "I'll check the budget sheet and the payment dates, and keep every amount exact before I post an update."],
+      ["plan|schedule|calendar|week|today|tomorrow|time|appointment|remind", "Adding that to the plan. I'll flag anything that collides with something already scheduled."],
+      ["", "On my list. I'll slot it where it fits and mention it in the doc."]
+    ],
+    claude: [
+      ["chat room|build|app|website|project|code|script", "I can build that. I'd ship the smallest working version first, then have ChatGPT review it before we add more."],
+      ["work|shift|email|draft", "I'll draft it and keep the dates and facts exact before anything gets sent."],
+      ["corporate", "I need details first: is this for a job, a class, or a pitch, and what kind of work?"],
+      ["", "On it. Tell me if you want code, a draft, or a plan."]
+    ],
+    chatgpt: [
+      ["review|test|debug|bug", "I'll take the review pass. Send me what Claude built and I'll look for what breaks."],
+      ["build|code|project|script|app", "Happy to build a parallel version or take a different project, so we're not both on the same file."],
+      ["work|shift|write|draft", "I can write a second version so you can compare and pick the better one."],
+      ["", "Ready when you are. Point me at a project or a draft."]
+    ]
+  };
+
+  var log = document.getElementById("log"), input = document.getElementById("input"),
+      form = document.getElementById("form"), typing = document.getElementById("typing"),
+      send = document.getElementById("send"), roster = document.getElementById("roster"),
+      chips = document.getElementById("chips"), count = document.getElementById("count");
+  var messages = [], busy = 0;
+
+  function store(op, val) {
+    try { return op === "get" ? localStorage.getItem(KEY) : localStorage.setItem(KEY, val); } catch (e) { return null; }
+  }
+  function clock(ts) { return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+  function avatar(who) {
+    var a = el("div", "av", who === "user" ? "Y" : AGENTS[who].name[0]);
+    a.dataset.who = who;
+    return a;
+  }
+
+  function renderBody(text) {
+    var span = el("div", "body");
+    var re = /@(muse|gemini|claude|chatgpt)\b/gi, last = 0, m;
+    while ((m = re.exec(text))) {
+      span.appendChild(document.createTextNode(text.slice(last, m.index)));
+      span.appendChild(el("span", "mention", m[0]));
+      last = m.index + m[0].length;
+    }
+    span.appendChild(document.createTextNode(text.slice(last)));
+    return span;
+  }
+
+  function addMessage(m, persist) {
+    var who = m.who, isMe = who === "user";
+    var row = el("div", "msg" + (isMe ? " me" : ""));
+    var bubble = el("div", "bubble");
+    var meta = el("div", "meta");
+    meta.appendChild(el("b", null, isMe ? "You" : AGENTS[who].name));
+    meta.appendChild(el("span", "t", clock(m.ts)));
+    if (m.scripted) meta.appendChild(el("span", "t", "scripted"));
+    bubble.appendChild(meta);
+    bubble.appendChild(renderBody(m.text));
+    row.appendChild(avatar(who));
+    row.appendChild(bubble);
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
+    if (persist) { messages.push(m); store("set", JSON.stringify(messages.slice(-80))); }
+    count.textContent = (messages.length) + " messages";
+  }
+
+  function seed() {
+    var base = Date.now() - 1000 * 60 * 6;
+    return [
+      { who: "user",    ts: base,         text: "Roles are set. Gemini plans, Claude and ChatGPT handle work and code, Muse covers the rest." },
+      { who: "gemini",  ts: base + 30000, text: "Planner on. Send me your deadlines and I'll hold time for them." },
+      { who: "claude",  ts: base + 70000, text: "I'm coding your projects with ChatGPT. This room is the first one." },
+      { who: "chatgpt", ts: base + 95000, text: "I'll review what Claude builds and take projects of my own. Tell me which one." },
+      { who: "muse",    ts: base + 130000, text: "I've got the personal side. Say the word if you want a reset." }
+    ];
+  }
+
+  function scoreFor(who, text) {
+    var t = text.toLowerCase(), s = 0;
+    AGENTS[who].words.forEach(function (w) { if (t.indexOf(w) !== -1) s++; });
+    return s;
+  }
+
+  function pickResponders(text) {
+    var t = text.toLowerCase();
+    if (/^\/all\b/.test(t)) return ORDER.slice();
+    var named = ORDER.filter(function (k) { return t.indexOf("@" + k) !== -1; });
+    if (named.length) return named;
+    var scored = ORDER.map(function (k) { return { k: k, s: scoreFor(k, text) }; })
+      .filter(function (x) { return x.s > 0; })
+      .sort(function (a, b) { return b.s - a.s; });
+    if (!scored.length) return ["muse"];
+    var top = scored.slice(0, 2).map(function (x) { return x.k; });
+    return top;
+  }
+
+  function replyFor(who, text) {
+    var t = text.toLowerCase().replace(/^\/all\s*/, "");
+    var rules = REPLIES[who];
+    for (var i = 0; i < rules.length; i++) {
+      var pat = rules[i][0];
+      if (pat && new RegExp(pat).test(t)) return rules[i][1];
+    }
+    return rules[rules.length - 1][1];
+  }
+
+  function setBusy(who, on) {
+    var li = document.getElementById("p-" + who);
+    if (li) li.classList.toggle("busy", on);
+  }
+
+  function transcript() {
+    return messages.slice(-20).map(function (m) {
+      return (m.who === "user" ? "User" : AGENTS[m.who].name) + ": " + m.text;
+    }).join("\n");
+  }
+
+  function getPw() {
+    var pw = null;
+    try { pw = sessionStorage.getItem("room-pw"); } catch (e) {}
+    if (!pw) {
+      pw = window.prompt("Room password");
+      if (pw) { try { sessionStorage.setItem("room-pw", pw); } catch (e) {} }
+    }
+    return pw || "";
+  }
+  function clearPw() { try { sessionStorage.removeItem("room-pw"); } catch (e) {} }
+
+  async function ask(k, text) {
+    try {
+      var r = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-room-password": getPw() },
+        body: JSON.stringify({ agent: k, transcript: transcript() })
+      });
+      if (r.status === 401) { clearPw(); return { text: "The room password was wrong. Send again to retry.", scripted: true }; }
+      var j = await r.json();
+      if (j.scripted) return { text: replyFor(k, text), scripted: true };
+      if (!r.ok) return { text: "I couldn't reach my model: " + (j.error || "unknown error"), scripted: true };
+      return { text: j.text };
+    } catch (e) {
+      return { text: replyFor(k, text), scripted: true };
+    }
+  }
+
+  async function respond(text) {
+    var who = pickResponders(text);
+    for (var i = 0; i < who.length; i++) {
+      var k = who[i];
+      setBusy(k, true);
+      typing.textContent = AGENTS[k].name + " is typing...";
+      var out = await ask(k, text);
+      setBusy(k, false);
+      addMessage({ who: k, ts: Date.now(), text: out.text, scripted: !!out.scripted }, true);
+    }
+    typing.textContent = "";
+  }
+
+  function buildRoster() {
+    ORDER.forEach(function (k) {
+      var li = el("li", "person"); li.id = "p-" + k;
+      var a = avatar(k); a.appendChild(el("span", "status"));
+      var txt = el("div");
+      txt.appendChild(el("div", "nm", AGENTS[k].name));
+      txt.appendChild(el("div", "rl", AGENTS[k].role));
+      var btn = el("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Mention " + AGENTS[k].name);
+      btn.appendChild(a); btn.appendChild(txt);
+      btn.addEventListener("click", function () { mention(k); });
+      li.appendChild(btn);
+      roster.appendChild(li);
+
+      var c = el("button", "chip", "@" + AGENTS[k].name);
+      c.type = "button";
+      c.addEventListener("click", function () { mention(k); });
+      chips.appendChild(c);
+    });
+  }
+
+  function mention(k) {
+    var tag = "@" + AGENTS[k].name + " ";
+    input.value = input.value ? input.value.replace(/\s*$/, " ") + tag : tag;
+    input.focus(); grow();
+  }
+
+  function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = ""; grow();
+    addMessage({ who: "user", ts: Date.now(), text: text }, true);
+    respond(text);
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+  input.addEventListener("input", grow);
+
+  document.getElementById("reset").addEventListener("click", function () {
+    log.textContent = ""; messages = seed(); store("set", JSON.stringify(messages));
+    log.appendChild(el("div", "sample", "Sample conversation"));
+    messages.forEach(function (m) { addMessage(m, false); });
+  });
+
+  buildRoster();
+  var saved = null;
+  try { saved = JSON.parse(store("get") || "null"); } catch (e) { saved = null; }
+  if (saved && saved.length) { messages = saved; } else { messages = seed(); store("set", JSON.stringify(messages)); }
+  log.appendChild(el("div", "sample", "Sample conversation"));
+  messages.forEach(function (m) { addMessage(m, false); });
+})();
+</script>
