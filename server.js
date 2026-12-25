@@ -16,11 +16,12 @@ function modelList(envName, defaults) {
 }
 const MODELS = {
   claude: modelList("CLAUDE_MODEL", ["claude-sonnet-5-5"]),
-  gemini: modelList("GEMINI_MODEL", ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]),
+  gemini: modelList("GEMINI_MODEL", ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"]),
   chatgpt: modelList("OPENAI_MODEL", ["gpt-5.5"]),
   muse: modelList("META_MODEL", ["muse-spark-1.3", "muse-spark-1.2", "muse-spark-1.1"])
 };
 const working = {}; // the model that last worked for each agent
+const REQUEST_TIMEOUT_MS = 30000; // give up on a model that has not answered by then and try the next one
 
 const KEYS = {
   claude: process.env.ANTHROPIC_API_KEY || "",
@@ -59,19 +60,21 @@ async function readJson(r) {
   try { return await r.json(); } catch (e) { return {}; }
 }
 
-// Turns a failed API response into an Error. modelProblem means "try another model name".
+// Turns a failed API response into an Error. tryNext means "try another model": the name is unknown,
+// closed to this key, or the model is busy.
 function apiError(r, j, fallback) {
   const raw = j && j.error;
   const msg = (raw && (raw.message || (typeof raw === "string" ? raw : ""))) || fallback + " (HTTP " + r.status + ")";
   const err = new Error(redact(msg));
-  err.modelProblem = r.status === 404 || ((r.status === 400 || r.status === 403) && /model/i.test(msg));
+  err.tryNext = r.status === 404 || [500, 502, 503, 504, 529].includes(r.status) || ((r.status === 400 || r.status === 403) && /model/i.test(msg));
   return err;
 }
 
-// Runs fn(model) for the agent. If the model is unknown or closed to this key, moves on to the next one.
+// Runs fn(model) for the agent. If the model is unknown, closed to this key, busy or too slow,
+// moves on to the next one (three tries at most).
 async function withModels(agent, fn) {
   const first = working[agent];
-  const list = first ? [first].concat(MODELS[agent].filter((m) => m !== first)) : MODELS[agent];
+  const list = (first ? [first].concat(MODELS[agent].filter((m) => m !== first)) : MODELS[agent]).slice(0, 3);
   let last;
   for (const model of list) {
     try {
@@ -79,9 +82,13 @@ async function withModels(agent, fn) {
       working[agent] = model;
       return text;
     } catch (e) {
+      if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
+        e = new Error("The model took too long to answer");
+        e.tryNext = true;
+      }
       last = e;
-      if (!e.modelProblem) break;
-      console.error(`${agent}: model ${model} is not usable (${e.message}); trying the next one`);
+      if (!e.tryNext) break;
+      console.error(`${agent}: model ${model} did not work (${e.message}); trying the next one`);
     }
   }
   throw last;
@@ -91,6 +98,7 @@ async function callClaude(transcript, model) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": KEYS.claude, "anthropic-version": "2023-06-01" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       max_tokens: 300,
@@ -108,6 +116,7 @@ async function callGemini(transcript, model) {
   const r = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": KEYS.gemini },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt("gemini") }] },
       contents: [{ role: "user", parts: [{ text: transcript + "\n\nReply as Gemini." }] }],
@@ -125,6 +134,7 @@ async function callOpenAI(transcript, model) {
   const r = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer " + KEYS.chatgpt },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       // GPT-5 models reason before they answer, and that counts toward this limit, so leave room.
@@ -146,6 +156,7 @@ async function callMeta(transcript, model) {
   const r = await fetch("https://api.meta.ai/v1/responses", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer " + KEYS.muse },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       input: [
